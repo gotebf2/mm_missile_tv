@@ -1,112 +1,107 @@
 # vim: ts=4 sw=4 noexpandtab
-"""Detector de macro em misseis TV: autoclique e curvas repetidas.
+"""TV missile macro detector: autoclick and repeated curves.
 
-AUTOCLIQUE (Controls.con, c_GIOk ... 0.0334): cada clique da um novo alvo ao
-missil. Com a macro os cliques caem em um tique do servidor sim, outro nao, e
-os intervalos entre correcoes viram multiplos exatos de 2 tiques. Na mao eles
-sao irregulares.
+AUTOCLICK (Controls.con, c_GIOk ... 0.0334): every click gives the missile a
+new target. With the macro the clicks land on every other server tick, so the
+gaps between corrections become exact multiples of 2 ticks. By hand they are
+irregular.
 
-CURVAS REPETIDAS:
-Grava a trajetoria de cada missil TV no servidor, transforma as curvas em uma
-lista de eventos (quando comecou / parou de virar, para que lado e quantos
-graus) e compara com os voos anteriores do MESMO jogador. Uma pessoa repete o
-desenho da manobra, mas nao os tempos; uma macro repete os dois.
+REPEATED CURVES:
+Records the path of each TV missile on the server, turns the curves into a
+list of events (when it started / stopped turning, which way and how many
+degrees) and compares it with earlier flights of the SAME player. A person
+repeats the shape of the maneuver, but not the timing; a macro repeats both.
 
-Por padrao o modulo SO REGISTRA. Aviso no chat e kick sao opcionais (action).
+By default the module ONLY LOGS. Chat warnings and kick are optional (action).
 
-===== Instalacao =====
- Copie para admin/modules/ e adicione ao modmanager.con:
+===== Install =====
+ Copy to admin/modules/ and add to modmanager.con:
  modmanager.loadModule "mm_missile_tv"
 
-===== Config (somente inteiros e strings entre aspas) =====
- # Projeteis monitorados. Se usar addTemplate, liste TODOS os desejados.
+===== Config (only integers and quoted strings) =====
+ # Projectiles to watch. If you use addTemplate, list ALL the ones you want.
  mm_missile_tv.addTemplate "agm114_hellfire_tv"
- # Velocidade angular minima para contar como curva (graus/s)
+ # Minimum turn speed to count as a curve (degrees/s)
  mm_missile_tv.turnRate 12
- # Diferenca maxima de tempo entre curvas "iguais" (ms)
+ # Maximum time difference between "equal" curves (ms)
  mm_missile_tv.timeToleranceMs 35
- # Diferenca maxima no angulo das curvas "iguais" (%)
+ # Maximum angle difference between "equal" curves (%)
  mm_missile_tv.angleTolerancePct 20
- # Minimo de eventos de curva coincidentes entre dois voos
+ # Minimum number of matching curve events between two flights
  mm_missile_tv.minEvents 8
- # Quantos voos anteriores precisam coincidir para marcar um voo
+ # How many earlier flights must match to flag a flight
  mm_missile_tv.minRepeats 3
- # Quantos voos marcados, entre os guardados, para ALERTAR sobre o jogador
- # (um voo marcado sozinho acontece com gente muito regular: nao e prova)
+ # Flagged flights, among the stored ones, needed to ALERT about a player
+ # (a single flagged flight happens to very regular players: it is not proof)
  mm_missile_tv.alertFlights 3
- # Autoclique: intervalos pares seguidos para marcar o voo; 0 desativa
+ # Autoclick: consecutive even gaps needed to flag the flight; 0 disables
  mm_missile_tv.autoclickRun 8
- # ...e quantos deles precisam ser de exatamente 2 tiques
+ # ...and how many of them must be exactly 2 ticks
  mm_missile_tv.autoclickTwos 4
- # O que fazer no alerta de AUTOCLIQUE (curvas repetidas so registram):
- # 0 = so registrar, 1 = so avisar no chat, 2 = avisar e kickar
+ # What to do on an AUTOCLICK alert (repeated curves are only logged):
+ # 0 = only log, 1 = only warn in chat, 2 = warn and kick
  mm_missile_tv.action 0
- # Em qual aviso acontece o kick (3 = avisa 1/3, avisa 2/3, kicka no 3/3)
+ # Which warning kicks (3 = warns 1/3, warns 2/3, kicks on 3/3)
  mm_missile_tv.kickAtWarning 3
- # Voos marcados NOVOS para cada aviso depois do primeiro
- # (o primeiro aviso exige alertFlights)
+ # NEW flagged flights for each warning after the first one
+ # (the first warning needs alertFlights)
  mm_missile_tv.nextFlights 2
- # Voo com pelo menos isto de intervalos de 2 tiques vale por dois; 0 desativa
+ # A flight with at least this many 2-tick gaps counts twice; 0 disables
  mm_missile_tv.strongTwos 10
- # 1 = todos veem os avisos, 0 = so o jogador (o kick e sempre publico)
+ # 1 = everyone sees the warnings, 0 = only the player (kick is always public)
  mm_missile_tv.publicWarnings 1
- # Segundos entre a mensagem e o kick
+ # Seconds between the message and the kick
  mm_missile_tv.kickDelay 5
- # 1 = permite agir tambem em servidor ranked
+ # 1 = also allow warnings and kick on a ranked server
  mm_missile_tv.allowRanked 0
- # Voos guardados por jogador
+ # Flights stored per player
  mm_missile_tv.historySize 10
- # Distancia maxima do artilheiro no lancamento (m)
+ # Maximum distance from the gunner at launch (m)
  mm_missile_tv.ownerDistance 40
- # 1 = so considera quem nao esta no assento principal (piloto)
+ # 1 = only consider players who are not in the main (pilot) seat
  mm_missile_tv.gunnerOnly 1
- # Arquivos CSV; "" desativa
+ # CSV files; "" disables
  mm_missile_tv.logFile "mm_missile_tv3.csv"
  mm_missile_tv.trackFile ""
 
 ===== Rcon =====
- missiletv status            estado do modulo
- missiletv report            resumo por jogador
- missiletv player <nome>     ultimos voos de um jogador
- missiletv templates         projeteis no ar agora (descobrir nomes em mods)
- missiletv reset             apaga o historico
+ missiletv status            module state
+ missiletv report            summary per player
+ missiletv player <name>     latest flights of a player
+ missiletv templates         projectiles in the air now (find names in mods)
+ missiletv reset             clears the history
 
 ===== History =====
- v1.9 - 22/12/2026: kick no formato "Punished" do mm_admin_core
+ v2.0 - 22/12/2026: whole module translated to English. Detection unchanged
 
- v1.8 - 22/12/2026: mensagens no formato do mm_vehicle_kit_enforcer:
- WARNING em particular e linha publica com o nome do modulo
+ v1.9 - 22/12/2026: kick message in the mm_admin_core "Punished" format
 
- v1.7 - 22/12/2026: voo com sinal muito forte conta em dobro para os avisos
- (na calibracao, clique normal chegou no maximo a 4 intervalos de 2 tiques)
+ v1.8 - 22/12/2026: messages in the mm_vehicle_kit_enforcer format: private
+ WARNING and a public line with the module name
 
- v1.6 - 22/12/2026: instrucao particular em uma linha so
+ v1.7 - 22/12/2026: a flight with a very strong signal counts twice (during
+ calibration, normal clicking reached at most 4 gaps of 2 ticks)
 
- v1.5 - 22/12/2026:
- Mensagens curtas: o chat do jogo mostra cerca de 5 linhas de 65 letras, e o
- aviso principal sumia
+ v1.6 - 22/12/2026: private instruction in a single line
 
- v1.4 - 22/12/2026:
- Avisos numerados para todos (1/3, 2/3) e kick no terceiro, no visual do
- mm_admin_core. O jogador recebe em particular como remover a macro.
- Em servidor ranked so age com allowRanked 1
+ v1.5 - 22/12/2026: short messages. The game chat shows about 5 lines of 65
+ letters and the main warning was scrolling away
 
- v1.3 - 22/12/2026:
- Aviso no chat e kick opcionais por autoclique, desligados por padrao e
- bloqueados em servidor ranked
+ v1.4 - 22/12/2026: numbered warnings for everyone (1/3, 2/3) and kick on the
+ third. The player is told privately how to fix it. Only acts on a ranked
+ server with allowRanked 1
 
- v1.2 - 22/12/2026:
- Detecta autoclique pelo intervalo entre correcoes, calibrado com 5 voos
- reais (2 normais, 3 com macro). Remove o "ritmo alto" da v1.1, que apontava
- quem joga SEM macro. CSV novo: mm_missile_tv3.csv
+ v1.3 - 22/12/2026: optional chat warning and kick for autoclick, off by
+ default and blocked on ranked servers
 
- v1.1 - 22/12/2026:
- Mede o ritmo de correcoes (curvas por segundo), para o autoclique do
- Controls.con (c_GIOk ... 0.0334), que nao repete a mesma curva.
- A contagem de curvas nao para mais em 30. CSV novo: mm_missile_tv2.csv
+ v1.2 - 22/12/2026: detects autoclick by the gap between corrections. Removes
+ the "high rate" check from v1.1, which pointed at players WITHOUT a macro.
+ New CSV: mm_missile_tv3.csv
 
- v1.0 - 22/12/2026:
- Versao inicial
+ v1.1 - 22/12/2026: measures the correction rate (curves per second).
+ New CSV: mm_missile_tv2.csv
+
+ v1.0 - 22/12/2026: first version
 """
 
 import math
@@ -115,7 +110,7 @@ import bf2
 import host
 import mm_utils
 
-__version__ = 1.9
+__version__ = 2.0
 
 __required_modules__ = {
 	'modmanager': 1.0
@@ -156,31 +151,31 @@ configDefaults = {
 	'trackFile': ''
 }
 
-# mesmo formato do mm_vehicle_kit_enforcer
+# same format as mm_vehicle_kit_enforcer
 COLOR = "\xa7C1001"
-# ate 60 letras por linha, senao o chat quebra
-WARN_TEXT = "Feche o BF2 e remova seu macro"
+# up to 60 letters per line, otherwise the chat wraps
+WARN_TEXT = "Close BF2 and remove your macro"
 
 PROJECTILE_CLASS = 'dice.hfe.world.ObjectTemplate.GenericProjectile'
-SCAN_INTERVAL = 0.1		# procura por misseis novos (s)
-STALE_TIME = 0.5		# parado por esse tempo = voo terminou (s)
-MAX_FLIGHT_TIME = 60.0	# seguranca (s)
+SCAN_INTERVAL = 0.1		# look for new missiles (s)
+STALE_TIME = 0.5		# not moving for this long = flight ended (s)
+MAX_FLIGHT_TIME = 60.0	# safety limit (s)
 MIN_SAMPLES = 15
-MAX_EVENTS = 30			# limita o custo da comparacao
+MAX_EVENTS = 30			# limits the cost of the comparison
 MAX_PLAYERS = 200
-IGNITION_TICKS = 9		# o inicio do voo e automatico, sem controle do jogador
-PULSE_ON = 0.15			# graus por tique: comecou a corrigir
-PULSE_OFF = 0.1			# graus por tique: estava parado
+IGNITION_TICKS = 9		# the start of the flight is automatic, not player controlled
+PULSE_ON = 0.15			# degrees per tick: started correcting
+PULSE_OFF = 0.1			# degrees per tick: was still
 
 #
-# Analise (nao depende do jogo)
+# Analysis (does not depend on the game)
 #
 
 def distance( a, b ):
 	return math.sqrt( ( a[0] - b[0] ) ** 2 + ( a[1] - b[1] ) ** 2 + ( a[2] - b[2] ) ** 2 )
 
 def turn_rates( samples ):
-	"""[(t, x, y, z)] -> [(t, dt, yaw graus/s, pitch graus/s)]"""
+	"""[(t, x, y, z)] -> [(t, dt, yaw deg/s, pitch deg/s)]"""
 	heads = []
 	last_yaw = None
 	for i in range( 1, len( samples ) ):
@@ -195,7 +190,7 @@ def turn_rates( samples ):
 		yaw = math.degrees( math.atan2( dx, dz ) )
 		pitch = math.degrees( math.atan2( dy, flat ) )
 		if last_yaw is not None:
-			# evita o salto entre 180 e -180
+			# avoid the jump between 180 and -180
 			while yaw - last_yaw > 180.0:
 				yaw -= 360.0
 			while yaw - last_yaw < -180.0:
@@ -210,14 +205,14 @@ def turn_rates( samples ):
 		dt = b[0] - a[0]
 		if dt <= 0:
 			continue
-		# cos(pitch): em mergulho vertical o yaw nao tem significado
+		# cos(pitch): in a vertical dive the yaw is meaningless
 		yaw_rate = ( b[1] - a[1] ) / dt * math.cos( math.radians( heads[i][2] ) )
 		rates.append( ( heads[i][0], dt / 2.0, yaw_rate, ( b[2] - a[2] ) / dt ) )
 	return rates
 
 def find_events( rates, threshold ):
-	"""Eventos de curva: [(t, eixo, estado, graus)], eixo 0=yaw 1=pitch, estado -1/0/1.
-	graus e quanto o missil virou ate o proximo evento do mesmo eixo.
+	"""Curve events: [(t, axis, state, degrees)], axis 0=yaw 1=pitch, state -1/0/1.
+	degrees is how much the missile turned until the next event on the same axis.
 	"""
 	events = []
 	for axis in ( 0, 1 ):
@@ -225,7 +220,7 @@ def find_events( rates, threshold ):
 		for r in rates:
 			value = r[2 + axis]
 			state = segs[-1][1]
-			# histerese: para sair da curva precisa cair a 60% do limite
+			# hysteresis: to leave the curve it must drop to 60% of the limit
 			if value > threshold:
 				state = 1
 			elif value < -threshold:
@@ -236,7 +231,7 @@ def find_events( rates, threshold ):
 				segs.append( [ r[0], state, 0.0, 0 ] )
 			segs[-1][2] += value * r[1]
 			segs[-1][3] += 1
-		# descarta oscilacoes de uma unica amostra e junta segmentos iguais
+		# drop single-sample wobbles and join equal segments
 		clean = segs[:1]
 		for s in segs[1:]:
 			if s[3] < 2:
@@ -251,9 +246,9 @@ def find_events( rates, threshold ):
 	return events
 
 def pulse_ticks( samples ):
-	"""Tiques em que uma correcao comecou com o eixo parado (= clique novo).
-	Usa a contagem de posicoes, nao o relogio, que oscila de 28 a 56 ms.
-	Retorna uma lista de trechos; um tique perdido inicia outro trecho.
+	"""Ticks where a correction started from a still axis (= new click).
+	Counts positions instead of using the clock, which varies from 28 to 56 ms.
+	Returns a list of parts; a lost tick starts another part.
 	"""
 	steps = []
 	for i in range( 1, len( samples ) ):
@@ -269,7 +264,7 @@ def pulse_ticks( samples ):
 		head = ( math.degrees( math.atan2( dx, dz ) ),
 			math.degrees( math.atan2( b[2] - a[2], math.sqrt( dx * dx + dz * dz ) ) ) )
 		if i > 0 and i >= IGNITION_TICKS and steps[i] > 1.5 * steps[i - 1]:
-			# servidor pulou um tique
+			# the server skipped a tick
 			parts.append( [] )
 			last_head = None
 			last_turn = None
@@ -291,7 +286,7 @@ def pulse_ticks( samples ):
 	return parts
 
 def autoclick_run( parts ):
-	"""Maior sequencia de intervalos pares: (tamanho, quantos sao exatamente 2)."""
+	"""Longest run of even gaps: (length, how many are exactly 2)."""
 	best = ( 0, 0 )
 	for ticks in parts:
 		run = 0
@@ -309,8 +304,8 @@ def autoclick_run( parts ):
 	return best
 
 def match_events( ev_a, ev_b, time_tol, angle_tol, min_events ):
-	"""Procura o alinhamento em que mais curvas coincidem.
-	Retorna (coincidencias, erro medio em s) ou None.
+	"""Finds the alignment where most curves match.
+	Returns (matches, average error in s) or None.
 	"""
 	best = None
 	if len( ev_a ) < min_events or len( ev_b ) < min_events:
@@ -340,11 +335,11 @@ def match_events( ev_a, ev_b, time_tol, angle_tol, min_events ):
 			n = len( pairs )
 			if n < min_events:
 				continue
-			# dentro do trecho coincidente quase tudo tem que coincidir
+			# inside the matching section almost everything must match
 			span = max( pairs[-1][0] - pairs[0][0], pairs[-1][1] - pairs[0][1] ) + 1
 			if n < 0.85 * span:
 				continue
-			# os angulos tambem tem que bater (o ultimo trecho e cortado no impacto)
+			# the angles must match too (the last section is cut by the impact)
 			good = 0
 			total = 0
 			for ( i, j, err ) in pairs[:-2]:
@@ -365,11 +360,11 @@ def match_events( ev_a, ev_b, time_tol, angle_tol, min_events ):
 	return best
 
 #
-# Estado
+# State
 #
 
 class Flight:
-	"""Um missil TV, do lancamento ao impacto."""
+	"""One TV missile, from launch to impact."""
 	def __init__( self, obj, template, now, pos ):
 		self.obj = obj
 		self.template = template
@@ -396,7 +391,7 @@ class PlayerRecord:
 		self.flagged = 0
 		self.warned = 0
 		self.kicked = 0
-		self.since = 0			# so voos depois disso contam para aviso / kick
+		self.since = 0			# only flights after this count for warning / kick
 		self.last = 0
 		self.flights = []
 
@@ -411,7 +406,7 @@ class MissileTV( object ):
 		self.__cmds = {
 			'status': { 'method': self.cmdStatus, 'level': 10 },
 			'report': { 'method': self.cmdReport, 'level': 10 },
-			'player': { 'method': self.cmdPlayer, 'args': '<nome>', 'level': 10 },
+			'player': { 'method': self.cmdPlayer, 'args': '<name>', 'level': 10 },
 			'templates': { 'method': self.cmdTemplates, 'level': 10 },
 			'reset': { 'method': self.cmdReset, 'level': 10 }
 		}
@@ -419,7 +414,7 @@ class MissileTV( object ):
 	def __clear( self ):
 		self.__active = []
 		self.__players = {}
-		self.__pending = []		# [voo, voos anteriores ainda nao comparados]
+		self.__pending = []		# [flight, earlier flights not compared yet]
 		self.__nextScan = 0
 		self.__kicks = []
 		self.__unattributed = 0
@@ -430,36 +425,36 @@ class MissileTV( object ):
 	#
 
 	def cmdExec( self, ctx, cmd ):
-		"""Detector de macro em misseis TV."""
+		"""TV missile macro detector."""
 		return mm_utils.exec_subcmd( self.mm, self.__cmds, ctx, cmd )
 
 	def cmdStatus( self, ctx, cmd ):
-		"""Mostra o estado do modulo."""
+		"""Shows the module state."""
 		total = 0
 		for rec in self.__players.values():
 			total += rec.total
-		ctx.write( "acao: %d, voos analisados: %d, no ar: %d, sem dono: %d, jogadores: %d, erros: %d\n" % (
+		ctx.write( "action: %d, flights analysed: %d, in the air: %d, no owner: %d, players: %d, errors: %d\n" % (
 			self.__action, total, len( self.__active ), self.__unattributed, len( self.__players ), self.__errors ) )
 		return 1
 
 	def cmdReport( self, ctx, cmd ):
-		"""Resumo por jogador, mais suspeitos primeiro."""
+		"""Summary per player, most suspicious first."""
 		rows = []
 		for rec in self.__players.values():
 			rows.append( ( self.__recentAuto( rec ), self.__recent( rec ), rec.name, self.__summary( rec ) ) )
 		rows.sort()
 		rows.reverse()
 		if not rows:
-			ctx.write( "nenhum voo registrado\n" )
+			ctx.write( "no flights recorded\n" )
 		for row in rows[:30]:
 			ctx.write( row[3] + "\n" )
 		return 1
 
 	def cmdPlayer( self, ctx, cmd ):
-		"""Ultimos voos de um jogador."""
+		"""Latest flights of a player."""
 		want = cmd.strip( '"\' ' ).lower()
 		if not want:
-			ctx.write( "uso: missiletv player <nome>\n" )
+			ctx.write( "usage: missiletv player <name>\n" )
 			return 0
 		found = 0
 		for rec in self.__players.values():
@@ -470,33 +465,33 @@ class MissileTV( object ):
 			for f in rec.flights:
 				ctx.write( "  %s\n" % self.__describe( f ) )
 		if not found:
-			ctx.write( "nenhum voo de '%s'\n" % want )
+			ctx.write( "no flights from '%s'\n" % want )
 		return found
 
 	def cmdTemplates( self, ctx, cmd ):
-		"""Lista os projeteis no ar neste momento."""
+		"""Lists the projectiles in the air right now."""
 		names = {}
 		for obj in bf2.objectManager.getObjectsOfType( PROJECTILE_CLASS ):
 			names[obj.templateName] = names.get( obj.templateName, 0 ) + 1
 		if not names:
-			ctx.write( "nenhum projetil no ar\n" )
+			ctx.write( "no projectiles in the air\n" )
 		for name in names.keys():
 			ctx.write( "%s x%d\n" % ( name, names[name] ) )
 		return 1
 
 	def cmdReset( self, ctx, cmd ):
-		"""Apaga o historico."""
+		"""Clears the history."""
 		self.__clear()
-		ctx.write( "historico apagado\n" )
+		ctx.write( "history cleared\n" )
 		return 1
 
 	#
-	# Coleta
+	# Collection
 	#
 
 	def __findOwner( self, pos ):
-		"""Python nao informa quem disparou: usa o artilheiro mais proximo.
-		Se dois veiculos diferentes sao plausiveis, prefere nao acusar ninguem.
+		"""Python does not tell who fired: uses the nearest gunner.
+		If two different vehicles are plausible, it prefers to accuse nobody.
 		"""
 		limit = self.__config['ownerDistance']
 		found = []
@@ -517,7 +512,7 @@ class MissileTV( object ):
 				found.append( ( dist, p.index, p, root ) )
 		if not found:
 			return None
-		found.sort()	# index e unico, entao nunca compara os objetos
+		found.sort()	# index is unique, so the objects are never compared
 		if len( found ) > 1 and found[1][0] < found[0][0] * 2 + 5:
 			return None
 		return ( found[0][2], found[0][3] )
@@ -546,7 +541,7 @@ class MissileTV( object ):
 			self.__active.append( f )
 
 	def __sample( self, f, now ):
-		"""Retorna 0 quando o voo terminou."""
+		"""Returns 0 when the flight has ended."""
 		try:
 			if hasattr( f.obj, 'isValid' ) and not f.obj.isValid():
 				return 0
@@ -555,7 +550,7 @@ class MissileTV( object ):
 			return 0
 		step = distance( pos, f.lastPos() )
 		if step > 0.01:
-			# salto impossivel: o objeto foi destruido ou reaproveitado
+			# impossible jump: the object was destroyed or reused
 			if step > 50.0 + 400.0 * ( now - f.samples[-1][0] ):
 				return 0
 			f.samples.append( ( now, pos[0], pos[1], pos[2] ) )
@@ -601,7 +596,7 @@ class MissileTV( object ):
 		del self.__players[oldest]
 
 	#
-	# Comparacao: um par de voos por update() para nao travar o servidor
+	# Comparison: one pair of flights per update() so the server does not stall
 	#
 
 	def __compareStep( self ):
@@ -621,12 +616,12 @@ class MissileTV( object ):
 			if rec is not None:
 				rec.flagged += 1
 				if self.__isAlert( rec ):
-					self.mm.warn( "missiletv: possivel macro de %s (%d dos ultimos %d voos) - %s" % (
+					self.mm.warn( "missiletv: possible macro by %s (%d of the last %d flights) - %s" % (
 						f.name, self.__recent( rec ), len( rec.flights ), self.__describe( f ) ) )
 		if self.__isAuto( f ):
 			rec = self.__players.get( f.key )
 			if rec is not None and self.__recentAuto( rec ) >= self.__config['alertFlights']:
-				self.mm.warn( "missiletv: possivel autoclique de %s (%d dos ultimos %d voos) - %s" % (
+				self.mm.warn( "missiletv: possible autoclick by %s (%d of the last %d flights) - %s" % (
 					f.name, self.__recentAuto( rec ), len( rec.flights ), self.__describe( f ) ) )
 			if rec is not None:
 				self.__act( rec, f )
@@ -645,15 +640,15 @@ class MissileTV( object ):
 		return None
 
 	def __warn( self, player, msg ):
-		"""So o jogador ve."""
+		"""Only the player sees it."""
 		host.sgl_sendTextMessage( player.index, 14, 1, COLOR + "WARNING:" + COLOR + " " + msg, 0 )
 
 	def __msg( self, msg ):
-		"""Todos veem."""
+		"""Everyone sees it."""
 		mm_utils.msg_server( COLOR + "MissileTV:" + COLOR + " " + msg )
 
 	def __act( self, rec, flight ):
-		"""Avisa todos e, no ultimo aviso, kicka."""
+		"""Warns and, on the last warning, kicks."""
 		if self.__action < 1:
 			return
 		fresh = 0
@@ -672,23 +667,23 @@ class MissileTV( object ):
 		name = rec.name.strip()
 		limit = max( 1, self.__config['kickAtWarning'] )
 		if self.__action >= 2 and rec.warned + 1 >= limit:
-			# se voltar e continuar com a macro, o proximo aviso ja e kick
+			# if they come back still using the macro, the next warning is a kick
 			rec.warned = limit - 1
 			rec.kicked += 1
-			# mesmo formato do doKillPlayer do mm_admin_core
-			mm_utils.msg_server( "\xa73   %sKicked [%s %s %s] by [%s MissileTV %s]. Reason: [%s macro TV %s]%s" % (
+			# same format as doKillPlayer in mm_admin_core
+			mm_utils.msg_server( "\xa73   %sKicked [%s %s %s] by [%s MissileTV %s]. Reason: [%s TV macro %s]%s" % (
 				COLOR, COLOR, name, COLOR, COLOR, COLOR, COLOR, COLOR, COLOR ) )
-			self.mm.warn( "missiletv: kick de %s por autoclique" % name )
+			self.mm.warn( "missiletv: kicking %s for autoclick" % name )
 			self.__kicks.append( [ host.timer_getWallTime() + self.__config['kickDelay'], rec.name ] )
 		else:
 			rec.warned += 1
 			count = "%d" % rec.warned
 			if self.__action >= 2:
 				count = "%d/%d" % ( rec.warned, limit )
-			self.mm.warn( "missiletv: aviso %s para %s" % ( count, name ) )
+			self.mm.warn( "missiletv: warning %s to %s" % ( count, name ) )
 			self.__warn( player, "%s (%s)" % ( WARN_TEXT, count ) )
 			if self.__config['publicWarnings']:
-				self.__msg( "%s possivel macro TV (%s)" % ( name, count ) )
+				self.__msg( "%s possible TV macro (%s)" % ( name, count ) )
 
 	def __runKicks( self, now ):
 		keep = []
@@ -696,14 +691,14 @@ class MissileTV( object ):
 			if now < kick[0]:
 				keep.append( kick )
 				continue
-			# procura de novo: o indice pode ter passado para outro jogador
+			# look it up again: the index may now belong to another player
 			player = self.__findPlayer( kick[1] )
 			if player is not None:
 				host.rcon_invoke( "admin.kickPlayer %d" % player.index )
 		self.__kicks = keep
 
 	def __recent( self, rec ):
-		"""Voos marcados entre os guardados no historico."""
+		"""Flagged flights among the ones stored in the history."""
 		n = 0
 		for f in rec.flights:
 			if self.__isSuspicious( f ):
@@ -733,17 +728,17 @@ class MissileTV( object ):
 		return self.__recent( rec ) >= self.__config['alertFlights']
 
 	def __summary( self, rec ):
-		text = "%s: %d de %d voos marcados (%d nos ultimos %d)" % (
+		text = "%s: %d of %d flights flagged (%d in the last %d)" % (
 			rec.name, rec.flagged, rec.total, self.__recent( rec ), len( rec.flights ) )
 		if self.__isAlert( rec ):
-			text += " [ALERTA]"
+			text += " [ALERT]"
 		auto = self.__recentAuto( rec )
 		if auto:
-			text += ", autoclique em %d" % auto
+			text += ", autoclick in %d" % auto
 		if auto >= self.__config['alertFlights']:
-			text += " [ALERTA AUTOCLIQUE]"
+			text += " [AUTOCLICK ALERT]"
 		if rec.warned or rec.kicked:
-			text += ", avisos %d, kicks %d" % ( rec.warned, rec.kicked )
+			text += ", warnings %d, kicks %d" % ( rec.warned, rec.kicked )
 		return text
 
 	def __bestMatch( self, f ):
@@ -755,18 +750,18 @@ class MissileTV( object ):
 
 	def __describe( self, f ):
 		( n, err ) = self.__bestMatch( f )
-		text = "%s ping %d, %.1fs, %d curvas, autoclique %d/%d, igual a %d voo(s)" % (
+		text = "%s ping %d, %.1fs, %d curves, autoclick %d/%d, matches %d flight(s)" % (
 			f.vehicle, f.ping, f.samples[-1][0] - f.start, f.turns, f.auto[0], f.auto[1], len( f.matches ) )
 		if n:
-			text += ", %d eventos com erro medio de %d ms" % ( n, int( err * 1000 + 0.5 ) )
+			text += ", %d events with average error of %d ms" % ( n, int( err * 1000 + 0.5 ) )
 		if self.__isSuspicious( f ):
-			text += " [MARCADO]"
+			text += " [FLAGGED]"
 		if self.__isAuto( f ):
-			text += " [AUTOCLIQUE]"
+			text += " [AUTOCLICK]"
 		return text
 
 	#
-	# Arquivos
+	# Files
 	#
 
 	def __append( self, key, header, lines ):
@@ -782,7 +777,7 @@ class MissileTV( object ):
 			finally:
 				fh.close()
 		except IOError:
-			self.mm.error( "missiletv: nao consegui gravar '%s', desativando" % name )
+			self.mm.error( "missiletv: could not write '%s', disabling it" % name )
 			self.__config[key] = ''
 
 	def __csv( self, text ):
@@ -791,7 +786,7 @@ class MissileTV( object ):
 	def __writeLog( self, f ):
 		( n, err ) = self.__bestMatch( f )
 		self.__append( 'logFile',
-			'inicio,mapa,jogador,veiculo,ping,duracao_s,eventos,voos_iguais,eventos_iguais,erro_ms,marcado,pares_seguidos,de_2_tiques,autoclique',
+			'start,map,player,vehicle,ping,duration_s,events,matching_flights,matching_events,error_ms,flagged,even_run,two_tick_gaps,autoclick',
 			[ "%d,%s,%s,%s,%d,%.2f,%d,%d,%d,%d,%d,%d,%d,%d" % (
 				f.start, self.__csv( f.map ), self.__csv( f.name ), self.__csv( f.vehicle ), f.ping,
 				f.samples[-1][0] - f.start, f.turns, len( f.matches ),
@@ -801,21 +796,21 @@ class MissileTV( object ):
 		lines = []
 		for s in f.samples:
 			lines.append( "%.3f,%s,%.3f,%.3f,%.3f,%.3f" % ( f.start, self.__csv( f.name ), s[0] - f.start, s[1], s[2], s[3] ) )
-		self.__append( 'trackFile', 'inicio,jogador,t,x,y,z', lines )
+		self.__append( 'trackFile', 'start,player,t,x,y,z', lines )
 
 	#
 	# ModManager
 	#
 
 	def init( self ):
-		"""Inicia o modulo."""
+		"""Starts the module."""
 		self.__config = self.mm.getModuleConfig( configDefaults )
 		self.__templates = {}
 		for name in self.__config['templates']:
 			self.__templates[name.lower()] = 1
 		self.__action = self.__config['action']
 		if self.__action and host.ss_getParam( 'ranked' ) and not self.__config['allowRanked']:
-			self.mm.warn( "missiletv: servidor ranked, aviso e kick desativados (allowRanked 0)" )
+			self.mm.warn( "missiletv: ranked server, warnings and kick disabled (allowRanked 0)" )
 			self.__action = 0
 		self.__clear()
 		self.mm.registerRconCmdHandler( 'missiletv', { 'method': self.cmdExec, 'subcmds': self.__cmds, 'level': 1 } )
@@ -823,14 +818,14 @@ class MissileTV( object ):
 		self.__state = 1
 
 	def shutdown( self ):
-		"""Para o modulo."""
+		"""Stops the module."""
 		self.mm.unregisterUpdates( self.update )
 		self.mm.unregisterRconCmdHandler( 'missiletv' )
 		self.__clear()
 		self.__state = 2
 
 	def update( self ):
-		"""Chamado a cada ciclo do servidor: manter leve."""
+		"""Called on every server tick: keep it light."""
 		if 1 != self.__state:
 			return
 		try:
@@ -851,14 +846,14 @@ class MissileTV( object ):
 			elif self.__pending:
 				self.__compareStep()
 		except Exception:
-			# descarta o que estava em andamento; nao pode encher o log a cada ciclo
+			# drop the work in progress; must not flood the log on every tick
 			self.__errors += 1
 			self.__active = []
 			self.__pending = []
 			self.__kicks = []
 			if self.__errors <= 5:
-				self.mm.error( "missiletv: erro no update", True )
+				self.mm.error( "missiletv: error in update", True )
 
 def mm_load( modManager ):
-	"""Cria e devolve o objeto do modulo."""
+	"""Creates and returns the module object."""
 	return MissileTV( modManager )
