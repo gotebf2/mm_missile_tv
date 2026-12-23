@@ -6,6 +6,11 @@ new target. With the macro the clicks land on every other server tick, so the
 gaps between corrections become exact multiples of 2 ticks. By hand they are
 irregular.
 
+FIXED CLOCK (external clicker programs): these click slower than the macro
+and not in step with the server, but always at the same pace, flight after
+flight. A person may click as fast, but the pace changes from one flight to
+the next. By default this check only logs (clockAction).
+
 REPEATED CURVES:
 Records the path of each TV missile on the server, turns the curves into a
 list of events (when it started / stopped turning, which way and how many
@@ -38,6 +43,14 @@ By default the module ONLY LOGS. Chat warnings and kick are optional (action).
  mm_missile_tv.autoclickRun 8
  # ...and how many of them must be exactly 2 ticks
  mm_missile_tv.autoclickTwos 4
+ # Fixed clock: flights with enough clicks needed to judge; 0 disables
+ # (must not be larger than historySize)
+ mm_missile_tv.clockFlights 6
+ # ...and how closely they must follow the same pace (0-100)
+ mm_missile_tv.clockScore 50
+ # What to do on a FIXED CLOCK alert: 0 = only log, 1 = warn, 2 = warn and
+ # kick. Never does more than "action" allows
+ mm_missile_tv.clockAction 0
  # What to do on an AUTOCLICK alert (repeated curves are only logged):
  # 0 = only log, 1 = only warn in chat, 2 = warn and kick
  mm_missile_tv.action 0
@@ -61,7 +74,7 @@ By default the module ONLY LOGS. Chat warnings and kick are optional (action).
  # 1 = only consider players who are not in the main (pilot) seat
  mm_missile_tv.gunnerOnly 1
  # CSV files; "" disables
- mm_missile_tv.logFile "mm_missile_tv3.csv"
+ mm_missile_tv.logFile "mm_missile_tv4.csv"
  mm_missile_tv.trackFile ""
 
 ===== Rcon =====
@@ -72,6 +85,13 @@ By default the module ONLY LOGS. Chat warnings and kick are optional (action).
  missiletv reset             clears the history
 
 ===== History =====
+ v2.2 - 23/12/2026: optional warnings and kick for the fixed clock check
+ (clockAction, off by default). Only counts flights that follow the pace
+ themselves, so a player who closes the program stops being warned
+
+ v2.1 - 23/12/2026: fixed clock check for external clicker programs, only
+ logged. New CSV: mm_missile_tv4.csv
+
  v2.0 - 22/12/2026: whole module translated to English. Detection unchanged
 
  v1.9 - 22/12/2026: kick message in the mm_admin_core "Punished" format
@@ -110,7 +130,7 @@ import bf2
 import host
 import mm_utils
 
-__version__ = 2.0
+__version__ = 2.2
 
 __required_modules__ = {
 	'modmanager': 1.0
@@ -137,6 +157,9 @@ configDefaults = {
 	'alertFlights': 3,
 	'autoclickRun': 8,
 	'autoclickTwos': 4,
+	'clockFlights': 6,
+	'clockScore': 50,
+	'clockAction': 0,
 	'action': 0,
 	'kickAtWarning': 3,
 	'nextFlights': 2,
@@ -147,7 +170,7 @@ configDefaults = {
 	'historySize': 10,
 	'ownerDistance': 40,
 	'gunnerOnly': 1,
-	'logFile': 'mm_missile_tv3.csv',
+	'logFile': 'mm_missile_tv4.csv',
 	'trackFile': ''
 }
 
@@ -155,6 +178,7 @@ configDefaults = {
 COLOR = "\xa7C1001"
 # up to 60 letters per line, otherwise the chat wraps
 WARN_TEXT = "Close BF2 and remove your macro"
+WARN_CLOCK = "Close your clicker program"
 
 PROJECTILE_CLASS = 'dice.hfe.world.ObjectTemplate.GenericProjectile'
 SCAN_INTERVAL = 0.1		# look for new missiles (s)
@@ -166,6 +190,11 @@ MAX_PLAYERS = 200
 IGNITION_TICKS = 9		# the start of the flight is automatic, not player controlled
 PULSE_ON = 0.15			# degrees per tick: started correcting
 PULSE_OFF = 0.1			# degrees per tick: was still
+CLOCK_MIN = 2.2			# paces tested by the fixed clock check (ticks per click)
+CLOCK_STEP = 0.02
+CLOCK_COUNT = 86		# up to 3.9 ticks
+CLOCK_OWN = 0.45		# a single flight follows the common pace
+CLOCK_CLICKS = 12		# flights with fewer clicks are not judged
 
 #
 # Analysis (does not depend on the game)
@@ -303,6 +332,34 @@ def autoclick_run( parts ):
 				twos = 0
 	return best
 
+def clock_profile( ticks ):
+	"""How closely the clicks follow each tested pace: list of 0.0 to 1.0.
+	Returns None when there are not enough clicks.
+	"""
+	n = len( ticks )
+	if n < CLOCK_CLICKS:
+		return None
+	profile = []
+	for i in range( CLOCK_COUNT ):
+		turn = 2.0 * math.pi / ( CLOCK_MIN + CLOCK_STEP * i )
+		c = 0.0
+		s = 0.0
+		for t in ticks:
+			c += math.cos( t * turn )
+			s += math.sin( t * turn )
+		profile.append( math.sqrt( c * c + s * s ) / n )
+	return profile
+
+def common_clock( profiles ):
+	"""Best single pace for all flights together: (score, ticks per click)."""
+	best = ( 0.0, 0.0 )
+	for i in range( CLOCK_COUNT ):
+		total = 0.0
+		for p in profiles:
+			total += p[i]
+		best = max( best, ( total / len( profiles ), CLOCK_MIN + CLOCK_STEP * i ) )
+	return best
+
 def match_events( ev_a, ev_b, time_tol, angle_tol, min_events ):
 	"""Finds the alignment where most curves match.
 	Returns (matches, average error in s) or None.
@@ -379,6 +436,10 @@ class Flight:
 		self.events = []
 		self.turns = 0
 		self.auto = ( 0, 0 )
+		self.clicks = []
+		self.tick = 0.0			# server tick (s)
+		self.clock = None
+		self.clockDone = 0
 		self.matches = []
 
 	def lastPos( self ):
@@ -392,6 +453,7 @@ class PlayerRecord:
 		self.warned = 0
 		self.kicked = 0
 		self.since = 0			# only flights after this count for warning / kick
+		self.clockSince = 0		# same, for the fixed clock check
 		self.last = 0
 		self.flights = []
 
@@ -567,7 +629,12 @@ class MissileTV( object ):
 			pass
 		f.events = find_events( turn_rates( f.samples ), float( self.__config['turnRate'] ) )
 		f.turns = len( f.events )
-		f.auto = autoclick_run( pulse_ticks( f.samples ) )
+		parts = pulse_ticks( f.samples )
+		f.auto = autoclick_run( parts )
+		for part in parts:
+			if len( part ) > len( f.clicks ):
+				f.clicks = part
+		f.tick = ( f.samples[-1][0] - f.start ) / ( len( f.samples ) - 1 )
 		f.events = f.events[:MAX_EVENTS]
 		self.__writeTrack( f )
 		f.samples = f.samples[:1] + f.samples[-1:]
@@ -601,6 +668,11 @@ class MissileTV( object ):
 
 	def __compareStep( self ):
 		( f, others ) = self.__pending[0]
+		if not f.clockDone:
+			f.clockDone = 1
+			if self.__config['clockFlights'] > 0:
+				f.clock = clock_profile( f.clicks )
+			return
 		if others:
 			other = others.pop()
 			result = match_events( f.events, other.events,
@@ -625,6 +697,10 @@ class MissileTV( object ):
 					f.name, self.__recentAuto( rec ), len( rec.flights ), self.__describe( f ) ) )
 			if rec is not None:
 				self.__act( rec, f )
+		rec = self.__players.get( f.key )
+		if rec is not None and f.clock is not None and self.__isClock( rec ):
+			self.mm.warn( "missiletv: possible clicker program by %s (%s)" % ( f.name, self.__clockText( rec ) ) )
+			self.__actClock( rec, f )
 		self.__writeLog( f )
 
 	def __isSuspicious( self, f ):
@@ -660,30 +736,52 @@ class MissileTV( object ):
 			need = max( 1, self.__config['nextFlights'] )
 		if fresh < need:
 			return
+		if self.__punish( rec, self.__action, WARN_TEXT, "autoclick" ):
+			rec.since = flight.start
+
+	def __actClock( self, rec, flight ):
+		"""Same warnings for the fixed clock check."""
+		action = min( self.__action, self.__config['clockAction'] )
+		if action < 1:
+			return
+		pace = self.__clockIndex( rec )
+		if not self.__followsClock( flight, pace ):
+			return
+		fresh = 0
+		for f in rec.flights:
+			if f.start > rec.clockSince and self.__followsClock( f, pace ):
+				fresh += 1
+		if fresh < max( 1, self.__config['nextFlights'] ):
+			return
+		if self.__punish( rec, action, WARN_CLOCK, "clicker program" ):
+			rec.clockSince = flight.start
+
+	def __punish( self, rec, action, text, reason ):
+		"""Next warning or kick. Returns 0 if the player has left."""
 		player = self.__findPlayer( rec.name )
 		if player is None:
-			return
-		rec.since = flight.start
+			return 0
 		name = rec.name.strip()
 		limit = max( 1, self.__config['kickAtWarning'] )
-		if self.__action >= 2 and rec.warned + 1 >= limit:
+		if action >= 2 and rec.warned + 1 >= limit:
 			# if they come back still using the macro, the next warning is a kick
 			rec.warned = limit - 1
 			rec.kicked += 1
 			# same format as doKillPlayer in mm_admin_core
 			mm_utils.msg_server( "\xa73   %sKicked [%s %s %s] by [%s MissileTV %s]. Reason: [%s TV macro %s]%s" % (
 				COLOR, COLOR, name, COLOR, COLOR, COLOR, COLOR, COLOR, COLOR ) )
-			self.mm.warn( "missiletv: kicking %s for autoclick" % name )
+			self.mm.warn( "missiletv: kicking %s for %s" % ( name, reason ) )
 			self.__kicks.append( [ host.timer_getWallTime() + self.__config['kickDelay'], rec.name ] )
 		else:
 			rec.warned += 1
 			count = "%d" % rec.warned
-			if self.__action >= 2:
+			if action >= 2:
 				count = "%d/%d" % ( rec.warned, limit )
 			self.mm.warn( "missiletv: warning %s to %s" % ( count, name ) )
-			self.__warn( player, "%s (%s)" % ( WARN_TEXT, count ) )
+			self.__warn( player, "%s (%s)" % ( text, count ) )
 			if self.__config['publicWarnings']:
 				self.__msg( "%s possible TV macro (%s)" % ( name, count ) )
+		return 1
 
 	def __runKicks( self, now ):
 		keep = []
@@ -717,6 +815,35 @@ class MissileTV( object ):
 			return 2
 		return 1
 
+	def __clock( self, rec ):
+		"""Fixed clock over the stored flights: (flights, score 0-100, ms per click)."""
+		profiles = []
+		tick = 0.0
+		for f in rec.flights:
+			if f.clock is not None:
+				profiles.append( f.clock )
+				tick += f.tick
+		n = len( profiles )
+		if not n:
+			return ( 0, 0, 0 )
+		( score, pace ) = common_clock( profiles )
+		return ( n, int( score * 100 ), int( pace * tick / n * 1000 + 0.5 ) )
+
+	def __clockIndex( self, rec ):
+		profiles = [ f.clock for f in rec.flights if f.clock is not None ]
+		return int( ( common_clock( profiles )[1] - CLOCK_MIN ) / CLOCK_STEP + 0.5 )
+
+	def __followsClock( self, f, index ):
+		return f.clock is not None and f.clock[index] >= CLOCK_OWN
+
+	def __isClock( self, rec ):
+		need = self.__config['clockFlights']
+		( n, score, ms ) = self.__clock( rec )
+		return need > 0 and n >= need and score >= self.__config['clockScore']
+
+	def __clockText( self, rec ):
+		return "clock %d%% at %d ms in %d flights" % ( self.__clock( rec )[1], self.__clock( rec )[2], self.__clock( rec )[0] )
+
 	def __recentAuto( self, rec ):
 		n = 0
 		for f in rec.flights:
@@ -737,6 +864,10 @@ class MissileTV( object ):
 			text += ", autoclick in %d" % auto
 		if auto >= self.__config['alertFlights']:
 			text += " [AUTOCLICK ALERT]"
+		if self.__clock( rec )[0]:
+			text += ", " + self.__clockText( rec )
+		if self.__isClock( rec ):
+			text += " [CLOCK]"
 		if rec.warned or rec.kicked:
 			text += ", warnings %d, kicks %d" % ( rec.warned, rec.kicked )
 		return text
@@ -785,12 +916,19 @@ class MissileTV( object ):
 
 	def __writeLog( self, f ):
 		( n, err ) = self.__bestMatch( f )
+		clock = ( 0, 0, 0 )
+		is_clock = 0
+		rec = self.__players.get( f.key )
+		if rec is not None:
+			clock = self.__clock( rec )
+			is_clock = int( self.__isClock( rec ) )
 		self.__append( 'logFile',
-			'start,map,player,vehicle,ping,duration_s,events,matching_flights,matching_events,error_ms,flagged,even_run,two_tick_gaps,autoclick',
-			[ "%d,%s,%s,%s,%d,%.2f,%d,%d,%d,%d,%d,%d,%d,%d" % (
+			'start,map,player,vehicle,ping,duration_s,events,matching_flights,matching_events,error_ms,flagged,even_run,two_tick_gaps,autoclick,clicks,clock_flights,clock_score,clock_ms,clock',
+			[ "%d,%s,%s,%s,%d,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d" % (
 				f.start, self.__csv( f.map ), self.__csv( f.name ), self.__csv( f.vehicle ), f.ping,
 				f.samples[-1][0] - f.start, f.turns, len( f.matches ),
-				n, int( err * 1000 + 0.5 ), int( self.__isSuspicious( f ) ), f.auto[0], f.auto[1], int( self.__isAuto( f ) ) ) ] )
+				n, int( err * 1000 + 0.5 ), int( self.__isSuspicious( f ) ), f.auto[0], f.auto[1], int( self.__isAuto( f ) ),
+				len( f.clicks ), clock[0], clock[1], clock[2], is_clock ) ] )
 
 	def __writeTrack( self, f ):
 		lines = []
