@@ -6,6 +6,10 @@ new target. With the macro the clicks land on every other server tick, so the
 gaps between corrections become exact multiples of 2 ticks. By hand they are
 irregular.
 
+With other intervals in Controls.con the clicks come in blocks: many
+gaps of 2 ticks in a row, then many of 3. The repeated short gaps are counted
+too. By hand they almost never repeat.
+
 FIXED CLOCK (external clicker programs): these click slower than the macro
 and not in step with the server, but always at the same pace, flight after
 flight. A person may click as fast, but the pace changes from one flight to
@@ -43,6 +47,9 @@ By default the module ONLY LOGS. Chat warnings and kick are optional (action).
  mm_missile_tv.autoclickRun 8
  # ...and how many of them must be exactly 2 ticks
  mm_missile_tv.autoclickTwos 4
+ # Other intervals: repeated short gaps (2-2 or 3-3 in a row) needed to flag
+ # the flight, at least 3 of them 2-2; 0 disables
+ mm_missile_tv.autoRepeats 8
  # Fixed clock: flights with enough clicks needed to judge; 0 disables
  # (must not be larger than historySize)
  mm_missile_tv.clockFlights 6
@@ -61,12 +68,19 @@ By default the module ONLY LOGS. Chat warnings and kick are optional (action).
  mm_missile_tv.nextFlights 2
  # A flight with at least this many 2-tick gaps counts twice; 0 disables
  mm_missile_tv.strongTwos 10
+ # ...or with this many repeated short gaps; 0 disables
+ mm_missile_tv.strongRepeats 12
  # 1 = everyone sees the warnings, 0 = only the player (kick is always public)
  mm_missile_tv.publicWarnings 1
  # Seconds between the message and the kick
  mm_missile_tv.kickDelay 5
  # 1 = also allow warnings and kick on a ranked server
  mm_missile_tv.allowRanked 0
+ # Players with this mm_admin_core level or higher are never warned or kicked,
+ # only logged: 0 = nobody is exempt (mm_admin_core not needed),
+ # 1 = VIPs and admins, 2 = only admins. If the level cannot be read, the
+ # player is not punished either
+ mm_missile_tv.exemptLevel 0
  # Flights stored per player
  mm_missile_tv.historySize 10
  # Maximum distance from the gunner at launch (m)
@@ -74,7 +88,7 @@ By default the module ONLY LOGS. Chat warnings and kick are optional (action).
  # 1 = only consider players who are not in the main (pilot) seat
  mm_missile_tv.gunnerOnly 1
  # CSV files; "" disables
- mm_missile_tv.logFile "mm_missile_tv4.csv"
+ mm_missile_tv.logFile "mm_missile_tv5.csv"
  mm_missile_tv.trackFile ""
 
 ===== Rcon =====
@@ -85,6 +99,12 @@ By default the module ONLY LOGS. Chat warnings and kick are optional (action).
  missiletv reset             clears the history
 
 ===== History =====
+ v2.4 - 27/12/2026: detects other Controls.con intervals by repeated
+ short gaps. New CSV: mm_missile_tv5.csv
+
+ v2.3 - 25/12/2026: optional exemption by mm_admin_core level (exemptLevel).
+ Exempt players are still logged
+
  v2.2 - 23/12/2026: optional warnings and kick for the fixed clock check
  (clockAction, off by default). Only counts flights that follow the pace
  themselves, so a player who closes the program stops being warned
@@ -130,7 +150,7 @@ import bf2
 import host
 import mm_utils
 
-__version__ = 2.2
+__version__ = 2.4
 
 __required_modules__ = {
 	'modmanager': 1.0
@@ -157,6 +177,7 @@ configDefaults = {
 	'alertFlights': 3,
 	'autoclickRun': 8,
 	'autoclickTwos': 4,
+	'autoRepeats': 8,
 	'clockFlights': 6,
 	'clockScore': 50,
 	'clockAction': 0,
@@ -164,13 +185,15 @@ configDefaults = {
 	'kickAtWarning': 3,
 	'nextFlights': 2,
 	'strongTwos': 10,
+	'strongRepeats': 12,
 	'publicWarnings': 1,
 	'kickDelay': 5,
 	'allowRanked': 0,
+	'exemptLevel': 0,
 	'historySize': 10,
 	'ownerDistance': 40,
 	'gunnerOnly': 1,
-	'logFile': 'mm_missile_tv4.csv',
+	'logFile': 'mm_missile_tv5.csv',
 	'trackFile': ''
 }
 
@@ -190,6 +213,7 @@ MAX_PLAYERS = 200
 IGNITION_TICKS = 9		# the start of the flight is automatic, not player controlled
 PULSE_ON = 0.15			# degrees per tick: started correcting
 PULSE_OFF = 0.1			# degrees per tick: was still
+REPEAT_TWOS = 3			# of the repeated gaps, how many must be 2-2 (about 15 clicks/s)
 CLOCK_MIN = 2.2			# paces tested by the fixed clock check (ticks per click)
 CLOCK_STEP = 0.02
 CLOCK_COUNT = 86		# up to 3.9 ticks
@@ -332,6 +356,19 @@ def autoclick_run( parts ):
 				twos = 0
 	return best
 
+def repeated_gaps( ticks ):
+	"""Short gaps equal to the one before: (2-2 pairs, 3-3 pairs)."""
+	twos = 0
+	threes = 0
+	for i in range( 2, len( ticks ) ):
+		gap = ticks[i] - ticks[i - 1]
+		if gap == ticks[i - 1] - ticks[i - 2]:
+			if gap == 2:
+				twos += 1
+			elif gap == 3:
+				threes += 1
+	return ( twos, threes )
+
 def clock_profile( ticks ):
 	"""How closely the clicks follow each tested pace: list of 0.0 to 1.0.
 	Returns None when there are not enough clicks.
@@ -436,6 +473,7 @@ class Flight:
 		self.events = []
 		self.turns = 0
 		self.auto = ( 0, 0 )
+		self.repeats = ( 0, 0 )
 		self.clicks = []
 		self.tick = 0.0			# server tick (s)
 		self.clock = None
@@ -452,6 +490,7 @@ class PlayerRecord:
 		self.flagged = 0
 		self.warned = 0
 		self.kicked = 0
+		self.noLevel = 0		# already reported that the level cannot be read
 		self.since = 0			# only flights after this count for warning / kick
 		self.clockSince = 0		# same, for the fixed clock check
 		self.last = 0
@@ -495,8 +534,8 @@ class MissileTV( object ):
 		total = 0
 		for rec in self.__players.values():
 			total += rec.total
-		ctx.write( "action: %d, flights analysed: %d, in the air: %d, no owner: %d, players: %d, errors: %d\n" % (
-			self.__action, total, len( self.__active ), self.__unattributed, len( self.__players ), self.__errors ) )
+		ctx.write( "action: %d, exempt level: %d, flights analysed: %d, in the air: %d, no owner: %d, players: %d, errors: %d\n" % (
+			self.__action, self.__config['exemptLevel'], total, len( self.__active ), self.__unattributed, len( self.__players ), self.__errors ) )
 		return 1
 
 	def cmdReport( self, ctx, cmd ):
@@ -634,6 +673,7 @@ class MissileTV( object ):
 		for part in parts:
 			if len( part ) > len( f.clicks ):
 				f.clicks = part
+		f.repeats = repeated_gaps( f.clicks )
 		f.tick = ( f.samples[-1][0] - f.start ) / ( len( f.samples ) - 1 )
 		f.events = f.events[:MAX_EVENTS]
 		self.__writeTrack( f )
@@ -715,6 +755,25 @@ class MissileTV( object ):
 				pass
 		return None
 
+	def __adminLevel( self, player ):
+		"""Level given by mm_admin_core on connect. None = could not read it."""
+		try:
+			return int( player.PrivilegesData.adminLevel )
+		except Exception:
+			return None
+
+	def __isExempt( self, rec, player ):
+		need = self.__config['exemptLevel']
+		if need < 1:
+			return 0
+		level = self.__adminLevel( player )
+		if level is None:
+			if not rec.noLevel:
+				rec.noLevel = 1
+				self.mm.warn( "missiletv: mm_admin_core level of %s not available, not punished" % rec.name.strip() )
+			return 1
+		return level >= need
+
 	def __warn( self, player, msg ):
 		"""Only the player sees it."""
 		host.sgl_sendTextMessage( player.index, 14, 1, COLOR + "WARNING:" + COLOR + " " + msg, 0 )
@@ -757,9 +816,9 @@ class MissileTV( object ):
 			rec.clockSince = flight.start
 
 	def __punish( self, rec, action, text, reason ):
-		"""Next warning or kick. Returns 0 if the player has left."""
+		"""Next warning or kick. Returns 0 if the player has left or is exempt."""
 		player = self.__findPlayer( rec.name )
-		if player is None:
+		if player is None or self.__isExempt( rec, player ):
 			return 0
 		name = rec.name.strip()
 		limit = max( 1, self.__config['kickAtWarning'] )
@@ -805,13 +864,19 @@ class MissileTV( object ):
 
 	def __isAuto( self, f ):
 		limit = self.__config['autoclickRun']
-		return limit > 0 and f.auto[0] >= limit and f.auto[1] >= self.__config['autoclickTwos']
+		if limit > 0 and f.auto[0] >= limit and f.auto[1] >= self.__config['autoclickTwos']:
+			return 1
+		limit = self.__config['autoRepeats']
+		return limit > 0 and f.repeats[0] >= REPEAT_TWOS and f.repeats[0] + f.repeats[1] >= limit
 
 	def __weight( self, f ):
 		if not self.__isAuto( f ):
 			return 0
 		strong = self.__config['strongTwos']
 		if strong > 0 and f.auto[1] >= strong:
+			return 2
+		strong = self.__config['strongRepeats']
+		if strong > 0 and self.__config['autoRepeats'] > 0 and f.repeats[0] >= REPEAT_TWOS and f.repeats[0] + f.repeats[1] >= strong:
 			return 2
 		return 1
 
@@ -881,8 +946,8 @@ class MissileTV( object ):
 
 	def __describe( self, f ):
 		( n, err ) = self.__bestMatch( f )
-		text = "%s ping %d, %.1fs, %d curves, autoclick %d/%d, matches %d flight(s)" % (
-			f.vehicle, f.ping, f.samples[-1][0] - f.start, f.turns, f.auto[0], f.auto[1], len( f.matches ) )
+		text = "%s ping %d, %.1fs, %d curves, autoclick %d/%d, repeats %d+%d, matches %d flight(s)" % (
+			f.vehicle, f.ping, f.samples[-1][0] - f.start, f.turns, f.auto[0], f.auto[1], f.repeats[0], f.repeats[1], len( f.matches ) )
 		if n:
 			text += ", %d events with average error of %d ms" % ( n, int( err * 1000 + 0.5 ) )
 		if self.__isSuspicious( f ):
@@ -923,12 +988,12 @@ class MissileTV( object ):
 			clock = self.__clock( rec )
 			is_clock = int( self.__isClock( rec ) )
 		self.__append( 'logFile',
-			'start,map,player,vehicle,ping,duration_s,events,matching_flights,matching_events,error_ms,flagged,even_run,two_tick_gaps,autoclick,clicks,clock_flights,clock_score,clock_ms,clock',
-			[ "%d,%s,%s,%s,%d,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d" % (
+			'start,map,player,vehicle,ping,duration_s,events,matching_flights,matching_events,error_ms,flagged,even_run,two_tick_gaps,autoclick,clicks,clock_flights,clock_score,clock_ms,clock,pairs_2,pairs_3',
+			[ "%d,%s,%s,%s,%d,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d" % (
 				f.start, self.__csv( f.map ), self.__csv( f.name ), self.__csv( f.vehicle ), f.ping,
 				f.samples[-1][0] - f.start, f.turns, len( f.matches ),
 				n, int( err * 1000 + 0.5 ), int( self.__isSuspicious( f ) ), f.auto[0], f.auto[1], int( self.__isAuto( f ) ),
-				len( f.clicks ), clock[0], clock[1], clock[2], is_clock ) ] )
+				len( f.clicks ), clock[0], clock[1], clock[2], is_clock, f.repeats[0], f.repeats[1] ) ] )
 
 	def __writeTrack( self, f ):
 		lines = []
