@@ -8,6 +8,8 @@ With the TV missile, every click gives the missile a new target. The most common
 
 The server cannot read that file, so the module looks at its effect: it records the missile path and measures the gap between corrections. With the macro they happen almost always every 2 server ticks. By hand the gap is longer and irregular.
 
+Other intervals make the clicks come in blocks of short, equal gaps. The module counts those too.
+
 There is a second check for external clicker programs. They click out of step with the server, but always at the same pace, flight after flight. A person can click fast too, but the pace changes from one flight to the next. This check needs at least 6 flights and, by default, **only logs**.
 
 The module does not change any game file or weapon.
@@ -15,7 +17,7 @@ The module does not change any game file or weapon.
 ## Requirements
 
 - Battlefield 2 1.5 with ModManager.
-- No other module is needed.
+- No other module is needed. `mm_admin_core` is only used if you turn on `exemptLevel`.
 
 Written for the Python 2.3 embedded in the game.
 
@@ -39,6 +41,7 @@ ModManager only accepts integers and quoted strings.
 |---|---|---|
 | `action` | `0` | `0` only logs, `1` warns, `2` warns and kicks |
 | `allowRanked` | `0` | `1` allows warnings and kick on a ranked server |
+| `exemptLevel` | `0` | players with this `mm_admin_core` level or higher are only logged, never warned or kicked. `0` nobody is exempt, `1` VIPs and admins, `2` only admins |
 | `publicWarnings` | `1` | `1` everyone sees the warnings, `0` only the player. The kick is always public |
 | `clockAction` | `0` | same values as `action`, for clicker programs. Never does more than `action` allows |
 | `kickAtWarning` | `3` | which warning kicks |
@@ -48,9 +51,11 @@ ModManager only accepts integers and quoted strings.
 | `strongTwos` | `10` | 2-tick gaps needed for a flight to count as a strong signal |
 | `autoclickRun` | `8` | consecutive even gaps needed to flag a flight |
 | `autoclickTwos` | `4` | how many of them must be exactly 2 ticks |
+| `autoRepeats` | `8` | repeated short gaps needed to flag a flight (other macro intervals). `0` disables |
+| `strongRepeats` | `12` | repeated short gaps needed to count as a strong signal |
 | `clockFlights` | `6` | flights needed to judge a clicker program. `0` disables |
 | `clockScore` | `50` | how closely the flights must follow the same pace (0-100) |
-| `logFile` | `"mm_missile_tv4.csv"` | summary of each missile. `""` disables |
+| `logFile` | `"mm_missile_tv5.csv"` | summary of each missile. `""` disables |
 | `trackFile` | `""` | full missile paths. Grows fast, use only for testing |
 
 The other options are explained at the top of the `.py` file.
@@ -71,13 +76,13 @@ After a kick the player stays on the last warning, so coming back with the macro
 
 Read this before turning the kick on.
 
-- **Almost all testing was done by one player**, ping 20 to 40. With the `Controls.con` macro, 38 of 52 shots were flagged. With manual clicking, 1 of 105. Some of these shots were used for calibration.
-- In one real match log, 17 other players (ping 13 to 190) fired 141 shots and none were flagged. Nobody verified whether they used a macro.
+- **Almost all testing was done by one player**, ping 20 to 40. With the most common `Controls.con` macro, 38 of 52 shots were flagged. With another interval, 20 of 29. With manual clicking, 1 of 105. Some of these shots were used for calibration.
+- In the log of one server (58 names, 1,512 shots, v2.2 rules), 48 names fired 1,086 shots and none were flagged. Nobody verified who used a macro. The repeated gaps check, added in v2.4, has not been tested with other players yet.
 - **Clicker programs:** tested with only one program, at about 93 ms per click, in 3 sessions. The score was 58 to 67. Manual clicking, up to about 7.5 clicks per second, stayed at 36 or less over 6 or more flights.
-- **Manual clicking at 9 to 12 clicks per second has not been tested.** Keep `clockAction 0` until you have checked your own logs.
+- **Sustained manual clicking above about 8 clicks per second has not been tested.** In simulation, from about 11 clicks per second it can look like a macro. Keep `clockAction 0` until you have checked your own logs.
 - Clickers slower than about 130 ms, faster than about 75 ms or with random timing may not be detected.
 - BF2 does not tell Python who fired. The module uses the nearest gunner and, if two helicopters are plausible, accuses nobody.
-- Admins and VIPs are not exempt.
+- Admins and VIPs are not exempt by default. See `exemptLevel`. If the level cannot be read, the player is not punished.
 - The warning count resets when the server restarts.
 
 A flagged flight proves nothing by itself. Treat the warnings as a hint, not as proof.
@@ -86,7 +91,7 @@ A flagged flight proves nothing by itself. Treat the warnings as a hint, not as 
 
 The module needs data from other players and pings. If you run it, please open an issue with:
 
-- your `mm_missile_tv4.csv` (replace the player names first)
+- your `mm_missile_tv5.csv` (replace the player names first)
 - which flights used a macro and which did not, if you know
 - any false positive, especially from fast manual clicking
 
